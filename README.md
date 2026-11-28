@@ -92,6 +92,12 @@ direction or Z/X/C/Y for punch-in FX), [/]=tempo, Q=quit.
 Requires Docker Desktop (or any docker). One tree builds both machines — no
 branch checkout needed:
 ```
+powershell tools\build-808.ps1    # -> dist\rg808.zip
+powershell tools\build-smp.ps1    # -> dist\rgsmp.zip
+```
+The scripts build the toolchain image once if missing, then cross-compile.
+Equivalent raw docker commands:
+```
 docker build -t rg808build tools/portmaster-build
 docker run --rm -v ${PWD}:/src rg808build                  # -> dist/rg808.zip (default MACHINE=808)
 docker run --rm -e MACHINE=smp -v ${PWD}:/src rg808build   # -> dist/rgsmp.zip
