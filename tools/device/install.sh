@@ -1,7 +1,8 @@
 #!/bin/sh
-# RG-808 installer — run on the device (Mustard Terminal / SSH) after scp-ing the zip.
-# Usage: sh install.sh [path-to-rg808.zip]   (default: /tmp/rg808.zip)
-# Zip layout (PortMaster ready-to-run): RG808.sh + rg808/<files>
+# RG-808 / RG-SMP installer - run on the device (Mustard Terminal / SSH)
+# after scp-ing a port zip. Auto-detects which machine the zip contains.
+# Usage: sh install.sh [path-to-port.zip]   (default: /tmp/rg808.zip)
+# Zip layout (PortMaster ready-to-run): RG*.sh + rg(808|smp)/<files>
 ZIP="${1:-/tmp/rg808.zip}"
 [ -f "$ZIP" ] || { echo "no zip at $ZIP"; exit 1; }
 
@@ -13,24 +14,33 @@ done
 [ -n "$CARD" ] || { echo "could not find roms/ mount"; exit 1; }
 echo "card root: $CARD"
 
-TMP="/tmp/rg808-unpack.$$"
+TMP="/tmp/port-unpack.$$"
 mkdir -p "$TMP"
 unzip -o -q "$ZIP" -d "$TMP" 2>/dev/null || busybox unzip -o -q "$ZIP" -d "$TMP" || { echo "unzip failed"; exit 1; }
-[ -f "$TMP/RG808.sh" ] && [ -d "$TMP/rg808" ] || { echo "unexpected zip layout"; ls "$TMP"; exit 1; }
+# detect the port folder and launcher the zip carries
+PORT=""
+for p in rg808 rgsmp; do
+  [ -d "$TMP/$p" ] && PORT="$p" && break
+done
+LAUNCHER=""
+for l in RG808.sh RGSMP.sh; do
+  [ -f "$TMP/$l" ] && LAUNCHER="$l" && break
+done
+[ -n "$PORT" ] && [ -n "$LAUNCHER" ] || { echo "unexpected zip layout"; ls "$TMP"; exit 1; }
 
 mkdir -p "$CARD/ports"
-rm -rf "$CARD/ports/rg808"
-mv "$TMP/rg808" "$CARD/ports/"
-chmod +x "$CARD/ports/rg808"/rg808.* 2>/dev/null
-cp "$TMP/RG808.sh" "$CARD/ports/"
+rm -rf "$CARD/ports/$PORT"
+mv "$TMP/$PORT" "$CARD/ports/"
+chmod +x "$CARD/ports/$PORT"/"$PORT".* 2>/dev/null
+cp "$TMP/$LAUNCHER" "$CARD/ports/"
 
 SHIMDIR="$CARD/roms/PORTS"; [ -d "$SHIMDIR" ] || SHIMDIR="$CARD/roms/Ports"
 [ -d "$SHIMDIR" ] || { echo "no Ports menu folder in $CARD/roms"; ls "$CARD/roms"; }
-cp "$TMP/RG808.sh" "$SHIMDIR/RG808.sh"
-chmod +x "$SHIMDIR/RG808.sh" "$CARD/ports/RG808.sh" 2>/dev/null
+cp "$TMP/$LAUNCHER" "$SHIMDIR/$LAUNCHER"
+chmod +x "$SHIMDIR/$LAUNCHER" "$CARD/ports/$LAUNCHER" 2>/dev/null
 rm -rf "$TMP"
 
 echo "installed:"
-ls -l "$CARD/ports/rg808" | head -8
-echo "shim: $SHIMDIR/RG808.sh"
-echo "Launch 'RG808' from Explore Content > Ports (may need a library rescan or reboot)."
+ls -l "$CARD/ports/$PORT" | head -8
+echo "shim: $SHIMDIR/$LAUNCHER"
+echo "Launch '$LAUNCHER' from Explore Content > Ports (may need a library rescan or reboot)."

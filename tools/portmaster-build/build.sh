@@ -2,15 +2,16 @@
 # Cross-build for the PortMaster ports. Runs inside the rg808build container
 # with the repo mounted at /src.
 #
-#   MACHINE=smp  (default) -> dist/rgsmp.zip  (port/RGSMP.sh + port/rgsmp/)
-#   MACHINE=808           -> dist/rg808.zip  (port/RG808.sh + port/rg808/)
+#   MACHINE=808  (default) -> dist/rg808.zip  (port/rg808/RG808.sh + port/rg808/)
+#   MACHINE=smp           -> dist/rgsmp.zip  (port/rgsmp/RGSMP.sh + port/rgsmp/)
 #
 # The sources follow the post-split layout: the shared core in src/core/ and
-# the machine shell in src/machines/<machine>/.
+# the machine shell in src/machines/<machine>/. Both machines build from the
+# same tree; no branch checkout is needed.
 set -e
 cd /src
 
-MACHINE="${MACHINE:-smp}"
+MACHINE="${MACHINE:-808}"
 case "$MACHINE" in
   808)
     PORT=rg808
@@ -50,7 +51,7 @@ file "$STAGE/$PORT".* || true
 # assemble zip tree: <LAUNCHER> + <PORT>/{binaries, assets, licenses}
 rm -rf dist/build
 mkdir -p "dist/build/$PORT"
-cp "port/$LAUNCHER" dist/build/
+cp "port/$PORT/$LAUNCHER" dist/build/
 cp "$STAGE/$PORT".* "dist/build/$PORT/"
 mkdir -p "dist/build/$PORT/assets/wav"
 if [ "$MACHINE" = 808 ]; then
@@ -63,8 +64,8 @@ else
 fi
 cp -r "port/$PORT/licenses" "dist/build/$PORT/"
 [ -f "port/$PORT/screenshot.png" ] && cp "port/$PORT/screenshot.png" "dist/build/$PORT/" || true
-cp port/README.md "dist/build/$PORT/"
-[ -f port/gameinfo.xml ] && cp port/gameinfo.xml "dist/build/$PORT/" || true
+cp "port/$PORT/README.md" "dist/build/$PORT/"
+[ -f "port/$PORT/gameinfo.xml" ] && cp "port/$PORT/gameinfo.xml" "dist/build/$PORT/" || true
 
 chmod +x "dist/build/$LAUNCHER" "dist/build/$PORT/$PORT".*
 

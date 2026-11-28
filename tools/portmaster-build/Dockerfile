@@ -2,8 +2,8 @@
 # Builds armhf + aarch64 binaries linked against the system SDL2 on the device.
 #
 #   docker build -t rg808build tools/portmaster-build
-#   docker run --rm -v ${PWD}:/src rg808build              # -> dist/rgsmp.zip
-#   docker run --rm -e MACHINE=808 -v ${PWD}:/src rg808build  # -> dist/rg808.zip
+#   docker run --rm -v ${PWD}:/src rg808build              # -> dist/rg808.zip (default MACHINE=808)
+#   docker run --rm -e MACHINE=smp -v ${PWD}:/src rg808build  # -> dist/rgsmp.zip
 FROM debian:bookworm
 
 RUN dpkg --add-architecture armhf && dpkg --add-architecture arm64 && \
@@ -16,7 +16,7 @@ RUN dpkg --add-architecture armhf && dpkg --add-architecture arm64 && \
 WORKDIR /src
 COPY build.sh /build.sh
 RUN chmod +x /build.sh
-ENV MACHINE=smp
+ENV MACHINE=808
 # Prefer the script from the mounted repo so build.sh edits do not need an
 # image rebuild; the baked copy is a fallback for mounts without it.
 CMD ["bash", "-c", "if [ -f /src/tools/portmaster-build/build.sh ]; then exec bash /src/tools/portmaster-build/build.sh; else exec bash /build.sh; fi"]

@@ -1,16 +1,17 @@
 # RG-SMP
 
-**Version 1.0** — first stable release (2026-11-15). RG-SMP and RG-808 both
-ship as 1.0.
+**Version 1.1** (2026-11-27). 1.0 was the first stable release (2026-11-15);
+RG-808 and RG-SMP both ship as 1.1. Building and installing are documented in
+the top-level `README.md`; the sequencer core is described in `CORE.md`.
 
-![Sequencer](screenshots/sequencer.png)
+![Sequencer](screenshots/smp/sequencer.png)
 
-![Sample Kit](screenshots/sample_select.png)
+![Sample Kit](screenshots/smp/sample_select.png)
 
-![FX](screenshots/fx.png)
+![FX](screenshots/smp/fx.png)
 
 - 11 tracks
-- sample browser (instead of RD-808's sample kit)
+- sample browser (instead of RG-808's kit mode)
   - show .wav files in assets/wav folder, can select for a particular track
   - can also have subdirectories, so make recursive traversal possible (if in a subdirectory, display the ".." option (go to parent directory) as the first option)
   - error handling: if a sample was used in a pattern but is now deleted - simply do not play it, maybe show yellow exclamation mark in the track's header

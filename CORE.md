@@ -1,8 +1,9 @@
 # RG-808 / RG-SMP shared core
 
-The `core` branch holds the sample-agnostic drum-machine core. Machine
-branches merge it and keep only their machine definition, app shell, assets and
-port packaging.
+The single branch holds the sample-agnostic drum-machine core together with
+every machine definition, app shell, assets and port packaging. Machines are
+selected at build/configure time (`RG_MACHINE` / Docker `MACHINE`), not by
+checkout.
 
 **Release 1.1 (2026-11-27):** this shared core backs RG-SMP 1.1 and RG-808 1.1
 (the 1.0 release from 2026-11-15 remains tagged). The 1.1 core adds the MIDI
@@ -44,21 +45,27 @@ cmake --build build-smp
 machine. The 808 build defaults to `assets/wav`; the SMP build uses the same
 root and can be pointed elsewhere with `--assets` or `RG808_ASSETS`.
 
-## Branch workflow
+## Workflow (single branch)
 
-- Core changes land on `core` first, or on `core/<topic>` then merge into
-  `core`.
-- Merge `core` into `master` (RG-808) and `refs/heads/sampler` (RG-SMP).
-- Never merge a machine branch into `core`.
-- Machine-specific changes stay on the machine branch; if a fix is generic,
-  port it to `core` first.
-- Tag core revisions (`core-v0.2`, ...) and record them in the machine
-  branches.
+- Core changes happen in `src/core/` (direct on the branch, or on a topic
+  branch merged back in). A core change is only done when **both** machines
+  build and pass their suites.
+- Never fix a core problem inside `src/machines/<machine>/`; if a fix is
+  generic, it goes to `src/core/` and both machines pick it up on the next
+  build.
+- Machine-specific changes stay inside `src/machines/<machine>/` plus that
+  machine's `port/<port>/` packaging.
+- A new machine (e.g. RD-707) is a new `src/machines/<name>/` shell, a new
+  `port/<name>/` packaging dir and a `MACHINE`/`RG_MACHINE` case in
+  `tools/portmaster-build/build.sh` + `CMakeLists.txt` — not a new branch.
+- Tag releases (`v1.1`, ...) on the single branch; the pre-consolidation
+  history is archived in the `archive/core` and `archive/sampler-1.1` tags.
 
 ## Tests
 
-The machine branches keep their existing suites (`tools/test-*.ps1`). Core
-changes must pass the 808 suites and the SMP sampler suite. Bounce parity
+Both machines keep their existing suites (`tools/test-*.ps1`). Core
+changes must pass the 808 suites and the SMP sampler suite (`tools/test-machines.ps1`
+runs both). Bounce parity
 against the pre-split 808 build is the guard against machine assumptions
 creeping back into the core.
 

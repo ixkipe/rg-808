@@ -1,8 +1,9 @@
 # Runs the automated suites for BOTH machine shells.
 #
-# The core branch carries the sampler and the drum machine, so a change in
-# src/core/ has to be checked against both. The pattern-based scripts use the
-# RG808P1 format (BD/SD labels, KIT lines) and therefore run against the drum
+# The sampler and the drum machine share src/core/ in the single tree, so a
+# change in src/core/ has to be checked against both. The pattern-based
+# scripts use the RG808P1 format (BD/SD labels, KIT lines) and therefore run
+# against the drum
 # machine build; the sampler suite runs against the sampler build; the neutral
 # suites run against both.
 #

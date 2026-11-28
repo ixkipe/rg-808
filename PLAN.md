@@ -1,9 +1,9 @@
 # RG-808 Development Plan
 
-> **Sampler branch note:** this file is the original RG-808 / clone-core plan.
-> The `sampler` branch ships RG-SMP; its sample model, browser and branding are
-> described in `SAMPLER.md` and `README.md`. `CORE_PLAN.md` and
-> `CLONES_PLAN.md` are not part of the sampler branch's current scope.
+> **Single-branch note:** this file is the original RG-808 / clone-core plan.
+> RG-SMP lives in the same tree; its sample model, browser and branding are
+> described in `SAMPLER.md`. `CORE_PLAN.md` and
+> `CLONES_PLAN.md` are not part of RG-SMP's current scope.
 
 **Current version: 1.1** (2026-11-27). M1–M11 are implemented (including the
 M12 shared-core split) plus the v1.1 phases P0–P6; both ARM cross-builds pass
@@ -22,13 +22,13 @@ exports (P1), per-track pitch with time stretch (P2), sample start/end cuts
 device input (P4/P5 - clock/transport sync, song mode follows the master,
 tempo kept across a sync, synced delay bypassed under the clock), 3x tempo
 acceleration on held directions, and the packaging/docs refresh (P6). Both
-machine packages ship the new binaries and screenshots; the core branch
-carries all shared changes.
+machine packages ship the new binaries and screenshots; all shared changes
+live in `src/core/` on the single branch.
 
 ## Release 1.0 (2026-11-15)
 
-RG-SMP and RG-808 ship together as version 1.0. Both use the shared `core`
-branch and the same C11/SDL2 stack. The 1.0 release includes the full M1–M11
+RG-SMP and RG-808 ship together as version 1.0. Both use the same shared core
+tree and the same C11/SDL2 stack. The 1.0 release includes the full M1–M11
 feature set: the pattern library, song chains with timestamped WAV export,
 per-pattern effects, swing/ratchets/step levels, per-track mute, R1 punch-in FX
 and the L2+Down export shortcut. Both systems were exercised on a physical
@@ -301,10 +301,11 @@ extends M9; M11 is independent of the core split; M12 precedes M13.
     slice), click-free crossfades, and CPU headroom on the H700 with master FX
     plus punch-in active. Device spot-check passed in 1.0.
 - [x] **M12 — Core split** — see `CORE_PLAN.md`. The sample-agnostic
-  sequencer/pattern/song/FX/shortcut/UI core lives on the `core` branch, with
-  machine data supplied per branch.
+  sequencer/pattern/song/FX/shortcut/UI core lives in `src/core/`, with
+  machine data supplied per machine (`src/machines/<name>/`).
 - [ ] **M13 — Machine ports** — see `CLONES_PLAN.md`. Post-1.0: add RD-909,
-  RD-707 and RD-RETRO as separate machine branches built on `core`, using
+  RD-707 and RD-RETRO as new `src/machines/<name>/` shells + `port/<name>/`
+  packaging on the single branch, using
   fixed one-shot samples with accent-as-gain.
 
 ## v1.1 roadmap
@@ -338,9 +339,9 @@ then merge into `master` (RG-808) and `sampler` (RG-SMP).
 ### Phases
 
 - [x] **P0 — Groundwork**
-  - [x] Port the L2+Down export confirmation from the machine branches onto
-    `core`. It was implemented on `master`/`sampler` only, so the next merge
-    into `master` would have dropped it.
+  - [x] Port the L2+Down export confirmation onto the shared core. It had
+    been implemented on the machine branches only, so the next merge would
+    have dropped it.
   - [x] Fix `tools/portmaster-build/build.sh`: it still listed the pre-split
     source layout, so the Docker release build has been broken since M12. The
     script now builds both machines from the current layout (`MACHINE=smp` /
@@ -581,7 +582,7 @@ then merge into `master` (RG-808) and `sampler` (RG-SMP).
 1. Publish the 1.0 packages for RG-SMP and RG-808.
 2. Confirm the sample-pack licence terms before public distribution.
 3. Optional: run `tools/device/probe.sh` and upstream the PortMaster package.
-4. Keep `core`, `sampler` and `master` green: shared fixes land on `core` first,
-   then merge into both machine branches.
+4. Keep the single branch green: a core change is done only when both
+   machines build and pass their suites.
 5. Execute **M13** per `CLONES_PLAN.md`: RD-909 first, then RD-707, then
-   RD-RETRO, one machine branch at a time with a device smoke test between.
+   RD-RETRO, one machine dir at a time with a device smoke test between.
