@@ -144,8 +144,9 @@ device side of what `tools/device/usbmidi_probe.py` proved on the T-8.
   drives the engine the header hides our tempo (it carries the master's
   measured value and shows a red `MIDI` chip instead); the tempo the user had
   before the sync is restored on detach, and the tempo editor's left/right
-  steps the hundredths (`up/down` = 0.5, `L/R` = 0.01) so any leftover value
-  is reachable. A tempo-synced delay is bypassed outright in external-clock
+  steps the hundredths (`up/down` = 0.5, `L/R` = 0.01, `X/Y` = 5) so any
+  leftover value is reachable. A tempo-synced delay is bypassed outright in
+  external-clock
   mode - the master's measured tempo wobbles with the lock and so would the
   delay time; the setting stays and returns (with a cleared line) on detach.
   Exports never attach a clock.

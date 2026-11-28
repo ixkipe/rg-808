@@ -1209,7 +1209,7 @@ static void draw_ui(App *a)
         cv_text(c, mx + 12, my + 10, "TEMPO", 1, C_TEXT);
         snprintf(tbuf, sizeof tbuf, "%.2f BPM", e->bpm_x100 / 100.0);
         cv_text(c, mx + 12, my + 34, tbuf, 2, C_TEXT);
-        cv_text(c, mx + 12, my + 62, "UD:+-5  LR:+-0.5  A/B:OK", 1, C_TEXT_DIM);
+        cv_text(c, mx + 12, my + 62, "UD:+-0.5  LR:+-0.01  XY:+-5  A/B:OK", 1, C_TEXT_DIM);
     } else if (a->mode == MODE_SWING) {
         int mw = 300, mh = 80;
         int mx = (SCR_W - mw) / 2, my = (SCR_H - mh) / 2;
@@ -2259,10 +2259,11 @@ static void act(App *a, int act)
                                            decimals stay editable (a MIDI sync
                                            can leave odd centesimal values) */
         case ACT_LEFT:       en->bpm_x100 -= acc;   break;
+        case ACT_HEAR:       en->bpm_x100 += 500 * acc; break; /* X: +5 BPM */
+        case ACT_MUTE:       en->bpm_x100 -= 500 * acc; break; /* Y: -5 BPM */
         default: break;
         }
-        if (act != ACT_CONFIRM && act != ACT_BACK && act != ACT_MENU &&
-            act != ACT_HEAR && act != ACT_MUTE) a->dirty = 1;
+        if (act != ACT_CONFIRM && act != ACT_BACK && act != ACT_MENU) a->dirty = 1;
         if (en->bpm_x100 < 400) en->bpm_x100 = 400;
         if (en->bpm_x100 > 25000) en->bpm_x100 = 25000;
         if (act == ACT_CONFIRM || act == ACT_BACK || act == ACT_MENU) a->mode = MODE_EDIT;
@@ -2893,6 +2894,20 @@ static int test_shortcuts_run(App *a)
     a->hold_accel = 3;
     input_dir(a, ACT_UP);
     CHECK(a->eng.bpm_x100 == bpm0 + 200, "3x acceleration after 2 s of holding");
+
+    /* X/Y step by 5 BPM on the tempo page (up/down stay at 0.5, L/R at 0.01). */
+    a->hold_accel = 1;
+    bpm0 = a->eng.bpm_x100;
+    act(a, ACT_HEAR);
+    CHECK(a->eng.bpm_x100 == bpm0 + 500, "X steps the tempo up by 5 BPM");
+    act(a, ACT_MUTE);
+    CHECK(a->eng.bpm_x100 == bpm0, "Y steps the tempo down by 5 BPM");
+    a->eng.bpm_x100 = 24999;
+    act(a, ACT_HEAR);
+    CHECK(a->eng.bpm_x100 == 25000, "X clamps at the tempo ceiling");
+    a->eng.bpm_x100 = 401;
+    act(a, ACT_MUTE);
+    CHECK(a->eng.bpm_x100 == 400, "Y clamps at the tempo floor");
     a->mode = MODE_EDIT;
 
     a->mode = MODE_EDIT;
