@@ -10,10 +10,7 @@ FX, written in C with SDL2. Runs natively at 640x480.
 **RG-808 1.1** (2026-11-27). New in 1.1: USB-MIDI input (clock and transport
 sync, song mode follows the master), per-track pitch with time stretch and
 pattern-wide sample start/end cuts. **RG-808 1.0** was the first stable release
-(2026-11-15); RG-SMP ships as 1.1 from the `sampler` branch.
-
-**RG-SMP 1.1** (2026-11-27) ships from the `sampler` branch (1.0 was
-2026-11-15).
+(2026-11-15); RG-SMP ships as 1.1 from the same tree.
 
 > **Disclaimer: this project was made with AI.** All of the source code, build
 > and packaging tooling, documentation and planning in this repository were
@@ -120,6 +117,6 @@ are never overwritten: a repeated name gets `_2`, `_3`, ... appended.
 
 ```
 docker build -t rg808build tools/portmaster-build
-docker run --rm -v "$PWD:/src" rg808build     # writes dist/rg808.zip
+docker run --rm -v "$PWD:/src" rg808build     # writes dist/rg808.zip (default MACHINE=808)
 ```
 Native dev builds (Windows MinGW / Linux) use the top-level CMakeLists.
