@@ -48,6 +48,19 @@ int usbmidi_parse_config(const unsigned char *blob, int len,
 int usbmidi_pick(const UsbMidiIface *ifs, int n,
                  int *alt, int *ep, int *maxpkt);
 
+/* OUT endpoint of the interface index `usbmidi_pick()` returned (master
+ * mode, spec v1.2 FR3).  Bulk preferred over interrupt.  Returns 0 on
+ * success, -1 when that interface has no usable OUT endpoint. */
+int usbmidi_pick_out(const UsbMidiIface *ifs, int n, int idx,
+                     int *ep, int *maxpkt);
+
+/* Build one 4-byte USB-MIDI event packet (cable 0) for the master-mode wire:
+ * F8/FA/FB/FC -> CIN 0xF single-byte packets, F2 -> CIN 0x3 with its lo/hi
+ * data bytes, unused payload bytes zero-filled.  Returns 0, or -1 for an
+ * unsupported status. */
+int usbmidi_build_event(unsigned char status, unsigned char d1,
+                        unsigned char d2, unsigned char out[4]);
+
 /* Expand 4-byte USB-MIDI event packets into one MIDI byte stream.  Returns
  * the number of MIDI bytes written (<= cap). */
 int usbmidi_expand(const unsigned char *pkt, int len,
@@ -74,5 +87,27 @@ void usbmidi_stop(UsbMidi *u);
 
 /* 1 while a device is claimed and being drained. */
 int usbmidi_attached(const UsbMidi *u);
+
+/* ---- master-mode write path (P2, USB-MIDI OUT spec v1.2) ----
+ *
+ * Design decision, made in P0 so P2 implements a settled scheme:
+ *
+ * One device fd is shared by two threads - the reader (blocking bulk IN
+ * reads) and the master emitter (bulk OUT writes).  usbfs allows concurrent
+ * transfers on different endpoints of one claimed interface, but the reader
+ * closes the fd the moment a read says the device is gone, and a close while
+ * the emitter sits inside USBDEVFS_BULK is undefined.  Coordination:
+ *
+ * - `UsbMidi` gains a mutex-protected fd slot + a generation counter.
+ * - The reader stores the fd and bumps the generation when it (re)attaches;
+ *   on device-gone it clears the slot under the mutex BEFORE close(), so a
+ *   write in flight finishes on the still-open fd and the next write sees
+ *   fd < 0 and skips.
+ * - The emitter re-reads (fd, generation) under the mutex before each write;
+ *   a generation change or fd < 0 means detached: idle (no clocks) until the
+ *   reader attaches again, which also covers replug resume.
+ * - usbmidi_stop() sets `stop`, then joins the emitter BEFORE the reader, so
+ *   no thread touches the fd after close.
+ */
 
 #endif

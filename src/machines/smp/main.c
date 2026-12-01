@@ -4987,6 +4987,31 @@ static int test_usbmidi_run(void)
     CHECK(idx >= 0 && ifs[idx].num == 3 && alt == 0 &&
           ep == 0x84 && mp == 512, "vendor mode picks bulk alt 0 too");
 
+    /* master mode plumbing (spec v1.2 FR3): the chosen interface also has a
+     * bulk OUT endpoint - the T-8's if 3 carries OUT 0x03 next to IN 0x84. */
+    n = usbmidi_parse_config(t8, (int)sizeof t8, ifs, USBMIDI_MAX_IF);
+    idx = usbmidi_pick(ifs, n, &alt, &ep, &mp);
+    int oep = 0, omp = 0;
+    CHECK(usbmidi_pick_out(ifs, n, idx, &oep, &omp) == 0 &&
+          oep == 0x03 && omp == 64, "if 3 also yields the bulk OUT endpoint");
+    n = usbmidi_parse_config(t8v, (int)sizeof t8v, ifs, USBMIDI_MAX_IF);
+    idx = usbmidi_pick(ifs, n, &alt, &ep, &mp);
+    oep = 0; omp = 0;
+    CHECK(usbmidi_pick_out(ifs, n, idx, &oep, &omp) == 0 &&
+          oep == 0x03 && omp == 512, "vendor mode yields OUT 0x03 too");
+
+    /* an IN-only MIDI interface cannot be driven as a slave */
+    const unsigned char inonly[] = {
+        9, 2, 0, 0, 1, 1, 0, 0x80, 50,
+        9, 4, 1, 0, 1, 0x01, 0x03, 0x00, 0,
+        7, 5, 0x84, 0x02, 64, 0, 0,
+    };
+    n = usbmidi_parse_config(inonly, (int)sizeof inonly, ifs, USBMIDI_MAX_IF);
+    idx = usbmidi_pick(ifs, n, &alt, &ep, &mp);
+    oep = 0; omp = 0;
+    CHECK(idx >= 0 && usbmidi_pick_out(ifs, n, idx, &oep, &omp) < 0,
+          "an IN-only interface refuses master mode");
+
     /* expansion: clocks, transport, notes */
     const unsigned char pkt[] = {
         0x0F, 0xF8, 0x00, 0x00,
@@ -5005,6 +5030,30 @@ static int test_usbmidi_run(void)
     midi_feed(&mc, out, m, 0);
     CHECK(mc.stat_clock == 1 && mc.stat_start == 1 && mc.stat_note == 1,
           "the expanded stream feeds the P4 parser");
+
+    /* master-mode packet builder (spec v1.2 FR3): cable 0, zero-filled */
+    unsigned char wpkt[4], rt[8];
+    CHECK(usbmidi_build_event(0xF8, 0, 0, wpkt) == 0 &&
+          wpkt[0] == 0x0F && wpkt[1] == 0xF8 &&
+          wpkt[2] == 0 && wpkt[3] == 0, "F8 encodes as 0F F8 00 00");
+    CHECK(usbmidi_build_event(0xFA, 0, 0, wpkt) == 0 &&
+          wpkt[0] == 0x0F && wpkt[1] == 0xFA, "FA encodes as 0F FA 00 00");
+    CHECK(usbmidi_build_event(0xFB, 0, 0, wpkt) == 0 &&
+          wpkt[0] == 0x0F && wpkt[1] == 0xFB, "FB encodes as 0F FB 00 00");
+    CHECK(usbmidi_build_event(0xFC, 0, 0, wpkt) == 0 &&
+          wpkt[0] == 0x0F && wpkt[1] == 0xFC, "FC encodes as 0F FC 00 00");
+    CHECK(usbmidi_build_event(0xF2, 0x09, 0x3C, wpkt) == 0 &&
+          wpkt[0] == 0x03 && wpkt[1] == 0xF2 &&
+          wpkt[2] == 0x09 && wpkt[3] == 0x3C,
+          "SPP encodes as 03 F2 lo hi");
+    CHECK(usbmidi_build_event(0x90, 0x3C, 0x40, wpkt) < 0,
+          "note-on out is refused (out of scope for v1)");
+    m = usbmidi_expand(wpkt, 4, rt, (int)sizeof rt);
+    CHECK(m == 3 && rt[0] == 0xF2 && rt[1] == 0x09 && rt[2] == 0x3C,
+          "the built SPP packet round-trips through the expander");
+    usbmidi_build_event(0xF8, 0, 0, wpkt);
+    m = usbmidi_expand(wpkt, 4, rt, (int)sizeof rt);
+    CHECK(m == 1 && rt[0] == 0xF8, "the built clock packet round-trips too");
 
     return fails ? 1 : 0;
 #undef CHECK

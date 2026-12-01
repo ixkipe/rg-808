@@ -75,11 +75,66 @@ int usbmidi_pick(const UsbMidiIface *ifs, int n,
     return best;
 }
 
+/* OUT endpoint of the interface usbmidi_pick() chose (spec v1.2 FR3): the
+ * descriptor parse already stores every endpoint, so this only selects the
+ * first bulk/interrupt endpoint with the direction bit clear, bulk
+ * preferred.  Returns 0 on success, -1 when the interface has no usable OUT
+ * endpoint (a device that can only send - master mode is unavailable). */
+int usbmidi_pick_out(const UsbMidiIface *ifs, int n, int idx,
+                     int *ep, int *maxpkt)
+{
+    if (idx < 0 || idx >= n) return -1;
+    const UsbMidiIface *f = &ifs[idx];
+    int best = -1, best_bulk = 0;
+    for (int k = 0; k < f->nep && k < USBMIDI_MAX_EP; k++) {
+        const UsbMidiEp *e = &f->eps[k];
+        if (!e->maxpkt) continue;
+        if (e->addr & 0x80) continue;               /* IN endpoint */
+        int attr = e->attr & 3;
+        if (attr != 2 && attr != 3) continue;       /* bulk or interrupt */
+        int bulk = attr == 2;
+        if (best < 0 || (bulk && !best_bulk)) {
+            best = k;
+            best_bulk = bulk;
+        }
+    }
+    if (best < 0) return -1;
+    *ep = f->eps[best].addr;
+    *maxpkt = f->eps[best].maxpkt;
+    return 0;
+}
+
 /* USB-MIDI event packet: byte 0 = (cable << 4) | code index, then up to
  * three MIDI bytes.  The payload length follows from the code index. */
 static const unsigned char CIN_LEN[16] = {
     0, 0, 2, 3, 3, 1, 2, 3, 3, 3, 3, 3, 3, 3, 3, 1
 };
+
+/* Build one 4-byte USB-MIDI event packet (cable 0) for a system real-time
+ * or system common status byte - the master-mode wire format (spec v1.2
+ * FR3).  F8/FA/FB/FC encode as CIN 0xF (single-byte system real-time,
+ * zero-filled); F2 (song position, unit = 16ths) carries its lo/hi data
+ * bytes as CIN 0x3.  Returns 0 on success, -1 for an unsupported status. */
+int usbmidi_build_event(unsigned char status, unsigned char d1,
+                        unsigned char d2, unsigned char out[4])
+{
+    unsigned char cin;
+    switch (status) {
+    case 0xF8: case 0xFA: case 0xFB: case 0xFC:
+        cin = 0x0F;
+        break;
+    case 0xF2:
+        cin = 0x03;
+        break;
+    default:
+        return -1;                  /* notes/CC out are out of scope for v1 */
+    }
+    out[0] = cin;                   /* cable 0 << 4 | CIN */
+    out[1] = status;
+    out[2] = cin == 0x03 ? d1 : 0;  /* zero-fill unused payload bytes */
+    out[3] = cin == 0x03 ? d2 : 0;
+    return 0;
+}
 
 int usbmidi_expand(const unsigned char *pkt, int len,
                    unsigned char *out, int cap)
