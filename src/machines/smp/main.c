@@ -4939,6 +4939,22 @@ static int test_trim_run(App *a)
 /* Headless USB-MIDI input checks (`--test-usbmidi`): descriptor parsing,
  * endpoint selection in both T-8 personalities, packet expansion and the
  * feed-through into the P4 clock. No device, no assets. */
+/* --- USB-MIDI OUT P1: the master emitter against a recorded sink --- */
+
+typedef struct EmitRec {
+    unsigned char pkts[512][4];
+    int n;
+} EmitRec;
+
+static int emit_rec(void *ud, const unsigned char pkt[4])
+{
+    EmitRec *r = ud;
+    if (r->n < (int)(sizeof r->pkts / sizeof r->pkts[0]))
+        memcpy(r->pkts[r->n], pkt, 4);
+    r->n++;
+    return 0;
+}
+
 static int test_usbmidi_run(void)
 {
     int fails = 0;
@@ -5054,6 +5070,94 @@ static int test_usbmidi_run(void)
     usbmidi_build_event(0xF8, 0, 0, wpkt);
     m = usbmidi_expand(wpkt, 4, rt, (int)sizeof rt);
     CHECK(m == 1 && rt[0] == 0xF8, "the built clock packet round-trips too");
+
+    /* P1 emitter: transport edges and cadence against a recorded sink.
+     * 125 BPM makes the interval exactly 882 frames = 20 ms at 44100. */
+    {
+        EmitRec rec;
+        memset(&rec, 0, sizeof rec);
+        UsbMidiOut mo;
+        volatile int playing = 0, bpm = 12500;
+        unsigned long long eng_now = 44100;
+        usbmidi_out_init(&mo, 44100, emit_rec, &rec);
+        mo.playing = &playing;
+        mo.bpm_x100 = &bpm;
+        mo.now = &eng_now;
+        mo.enabled = 1;
+        long long wall = 0;
+
+        CHECK(usbmidi_out_step(&mo, eng_now, wall) == 0 && rec.n == 0,
+              "master emits nothing while the transport is stopped");
+
+        playing = 1;
+        CHECK(usbmidi_out_step(&mo, eng_now, wall) == 2 &&
+              rec.pkts[0][0] == 0x0F && rec.pkts[0][1] == 0xFA &&
+              rec.pkts[1][0] == 0x0F && rec.pkts[1][1] == 0xF8,
+              "play emits START then the first clock");
+        CHECK(mo.stat_start == 1 && mo.stat_clock == 1,
+              "emitter counters saw FA and clock 0");
+
+        long long wall_end = wall + 1999000;    /* just under 2 s */
+        int c0 = (int)mo.stat_clock;
+        while (wall < wall_end) {
+            wall += 1000;
+            eng_now += 44;                      /* engine advances with the wall */
+            usbmidi_out_step(&mo, eng_now, wall);
+        }
+        /* 99 clocks due inside 1.999 s at exactly 20 ms (clock 0 was the
+         * play-edge clock, already counted) */
+        CHECK(mo.stat_clock - c0 == 99,
+              "125 BPM emits a clock every 20 ms (exact cadence)");
+
+        /* tempo change applies from the next clock, no catch-up */
+        bpm = 10000;                            /* 100 BPM: ~25 ms interval */
+        c0 = (int)mo.stat_clock;
+        wall_end = wall + 2000;                 /* past the pending clock only */
+        while (wall < wall_end) {
+            wall += 1000;
+            eng_now += 44;
+            usbmidi_out_step(&mo, eng_now, wall);
+        }
+        CHECK(mo.stat_clock - c0 == 1,
+              "tempo change yields the pending clock, next one re-spaced");
+        CHECK(mo.stat_start == 1, "a tempo change is not a re-START");
+
+        /* a stall re-anchors instead of bursting */
+        wall += 500000;                         /* thread suspended 0.5 s */
+        eng_now += 22050;
+        int emitted = 0;
+        for (int i = 0; i < 10; i++) {
+            wall += 1000;
+            eng_now += 44;
+            emitted += usbmidi_out_step(&mo, eng_now, wall);
+        }
+        CHECK(emitted == 1, "after a stall exactly one clock, then cadence");
+
+        /* stop edge: STOP once, then silence */
+        playing = 0;
+        wall += 5000;
+        eng_now += 220;
+        CHECK(usbmidi_out_step(&mo, eng_now, wall) == 1 &&
+              rec.pkts[rec.n - 1][1] == 0xFC && mo.stat_stop == 1,
+              "stop emits STOP once");
+        int n_at_stop = rec.n;
+        wall += 100000;
+        eng_now += 4410;
+        usbmidi_out_step(&mo, eng_now, wall);
+        CHECK(rec.n == n_at_stop, "silence while the transport is stopped");
+
+        /* master switch off mid-play: STOP so the slave never hangs */
+        playing = 1;
+        wall += 1000;
+        eng_now += 44;
+        usbmidi_out_step(&mo, eng_now, wall);   /* re-arm */
+        mo.enabled = 0;
+        wall += 1000;
+        eng_now += 44;
+        CHECK(usbmidi_out_step(&mo, eng_now, wall) == 0 &&
+              rec.pkts[rec.n - 1][1] == 0xFC,
+              "switching master off mid-play stops the slave");
+    }
 
     return fails ? 1 : 0;
 #undef CHECK

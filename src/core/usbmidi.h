@@ -61,6 +61,53 @@ int usbmidi_pick_out(const UsbMidiIface *ifs, int n, int idx,
 int usbmidi_build_event(unsigned char status, unsigned char d1,
                         unsigned char d2, unsigned char out[4]);
 
+/* ---- master-mode emitter (P1, spec v1.2 FR1/FR2) ----
+ *
+ * Emits timing clocks at 24 per quarter from the engine's tempo plus
+ * START/STOP on the transport edges.  Cadence is scheduled on the wall
+ * clock in engine-frame units: the interval for each clock is derived from
+ * the tempo at that clock (a mid-play tempo change applies from the next
+ * clock - no catch-up burst), anchored at the frame playback started, so
+ * clocks stay aligned with the engine's own step grid by construction.  A
+ * Bresenham residue keeps the frame cadence exact for fractional
+ * frames-per-clock (918.75 at 120 BPM / 44100 Hz).  The usbfs sink arrives
+ * in P2; the headless tests drive step() directly through a recorder. */
+
+/* Packet sink: the usbfs writer (P2) or a test recorder.  Returns 0 when
+ * the packet went out. */
+typedef int (*UsbMidiEmit)(void *ud, const unsigned char pkt[4]);
+
+typedef struct UsbMidiOut {
+    /* transport view, wired by the app (P3): */
+    const volatile int *playing;        /* engine transport (song end clears it) */
+    const volatile int *bpm_x100;       /* engine tempo, bpm * 100 */
+    const unsigned long long *now;      /* engine total_pos (P2 phase work) */
+    long long rate;                     /* audio frames per second */
+    int enabled;                        /* MIDI OUT: MASTER switch (P3) */
+    UsbMidiEmit emit;                   /* packet sink */
+    void *ud;
+    /* emitter state */
+    int armed;                          /* START sent, clocks flowing */
+    long long start_frame;              /* engine frame playback started */
+    long long wall_start_us;            /* wall time (us) playback started */
+    long long next_frame;               /* engine frame of the next clock */
+    long long wall_next_us;             /* wall time (us) of the next clock */
+    long long acc_num;                  /* Bresenham residue, frame units */
+    long long last_interval_us;         /* wall length of the last interval */
+    long long phase_frames;             /* engine-vs-schedule diagnostic (P2) */
+    /* diagnostics (spec 5): what we put on the wire */
+    unsigned long long stat_clock, stat_start, stat_stop;
+} UsbMidiOut;
+
+void usbmidi_out_init(UsbMidiOut *o, long long rate, UsbMidiEmit emit,
+                      void *ud);
+
+/* One poll of the transport + schedule.  `now_frame` is the engine's frame
+ * clock, `wall_us` a monotonic wall clock in microseconds.  Returns the
+ * number of packets emitted (0..2). */
+int usbmidi_out_step(UsbMidiOut *o, unsigned long long now_frame,
+                     long long wall_us);
+
 /* Expand 4-byte USB-MIDI event packets into one MIDI byte stream.  Returns
  * the number of MIDI bytes written (<= cap). */
 int usbmidi_expand(const unsigned char *pkt, int len,

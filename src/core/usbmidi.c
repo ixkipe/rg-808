@@ -136,6 +136,109 @@ int usbmidi_build_event(unsigned char status, unsigned char d1,
     return 0;
 }
 
+/* -------------------------------------------------- master-mode emitter */
+
+static long long out_bpm_clamp(int bpm_x100)
+{
+    if (bpm_x100 < 2000) return 2000;       /* 20 BPM: one clock >= 6250 us */
+    if (bpm_x100 > 40000) return 40000;     /* 400 BPM */
+    return bpm_x100;
+}
+
+void usbmidi_out_init(UsbMidiOut *o, long long rate, UsbMidiEmit emit,
+                      void *ud)
+{
+    memset(o, 0, sizeof *o);
+    o->rate = rate;
+    o->emit = emit;
+    o->ud = ud;
+}
+
+/* Advance the schedule by one clock: the interval comes from the tempo at
+ * this clock (a mid-play tempo change applies from the next clock - no
+ * catch-up burst), and a Bresenham residue keeps the frame cadence exact
+ * even when frames-per-clock is fractional (918.75 at 120 BPM / 44100). */
+static void out_advance(UsbMidiOut *o, int bpm_x100)
+{
+    int bpm = (int)out_bpm_clamp(bpm_x100);
+    o->acc_num += o->rate * 250;            /* frames-per-clock numerator */
+    long long interval = o->acc_num / bpm;
+    o->acc_num -= interval * bpm;
+    o->next_frame += interval;
+    o->last_interval_us = interval * 1000000LL / o->rate;
+    /* wall deadline derived from the absolute frame delta, so per-clock
+     * rounding never accumulates on the wall side either */
+    o->wall_next_us = o->wall_start_us +
+        (o->next_frame - o->start_frame) * 1000000LL / o->rate;
+}
+
+/* One poll of the transport + schedule.  `now_frame` is the engine's frame
+ * clock, `wall_us` a monotonic wall clock in microseconds.  Returns the
+ * number of packets emitted (0..2).  The app calls this from its own
+ * emitter thread (P2); the headless tests drive it directly. */
+int usbmidi_out_step(UsbMidiOut *o, unsigned long long now_frame,
+                     long long wall_us)
+{
+    if (!o->emit) return 0;
+    if (!o->enabled) {
+        if (o->armed) {                     /* master switched off mid-play:
+                                               stop the slave cleanly */
+            unsigned char pkt[4];
+            if (usbmidi_build_event(0xFC, 0, 0, pkt) == 0) o->emit(o->ud, pkt);
+            o->stat_stop++;
+            o->armed = 0;
+        }
+        return 0;
+    }
+    int playing = o->playing ? *o->playing : 0;
+    int bpm = o->bpm_x100 ? (int)*o->bpm_x100 : 12000;
+    unsigned char pkt[4];
+    int emitted = 0;
+
+    if (playing && !o->armed) {
+        /* play edge (user play, or the engine restarted for a song):
+         * START, then clock 0 right away - the slave fires its first step
+         * on the first clock after START.  The schedule anchors here, so
+         * clocks stay aligned with the engine's step grid by construction. */
+        if (usbmidi_build_event(0xFA, 0, 0, pkt) == 0 && o->emit(o->ud, pkt) == 0)
+            o->stat_start++;
+        if (usbmidi_build_event(0xF8, 0, 0, pkt) == 0 && o->emit(o->ud, pkt) == 0)
+            o->stat_clock++;
+        o->armed = 1;
+        o->start_frame = (long long)now_frame;
+        o->wall_start_us = wall_us;
+        o->acc_num = 0;
+        o->next_frame = o->start_frame;
+        out_advance(o, bpm);
+        emitted += 2;
+    } else if (!playing && o->armed) {
+        /* stop edge (user stop, or a non-looping song ran out): STOP, then
+         * silence until the next play */
+        if (usbmidi_build_event(0xFC, 0, 0, pkt) == 0 && o->emit(o->ud, pkt) == 0)
+            o->stat_stop++;
+        o->armed = 0;
+        emitted++;
+    } else if (o->armed && wall_us >= o->wall_next_us) {
+        if (usbmidi_build_event(0xF8, 0, 0, pkt) == 0 && o->emit(o->ud, pkt) == 0)
+            o->stat_clock++;
+        emitted++;
+        if (wall_us - o->wall_next_us > 2 * o->last_interval_us) {
+            /* stalled or suspended for more than a couple of clocks:
+             * emit the one due clock, then re-anchor instead of bursting */
+            o->start_frame = (long long)now_frame;
+            o->wall_start_us = wall_us;
+            o->acc_num = 0;
+            o->next_frame = o->start_frame;
+        }
+        out_advance(o, bpm);
+    }
+    /* phase diagnostic for the P2 drift correction: how far the engine has
+     * moved past the frame this clock was scheduled for */
+    if (o->armed)
+        o->phase_frames = (long long)now_frame - o->next_frame;
+    return emitted;
+}
+
 int usbmidi_expand(const unsigned char *pkt, int len,
                    unsigned char *out, int cap)
 {
