@@ -123,6 +123,16 @@ typedef struct UsbMidi {
     char node[48];                  /* current /dev/bus/usb/BBB/DDD, "" = none */
     void *thread;                   /* pthread_t on Linux */
     int started;
+    /* master-mode write path (P2).  The device fd is shared with the reader:
+     * access fd/gen/ep_out only under out_lock (the coordination scheme is
+     * the one designed in P0, below).  `out` is owned by the emitter thread
+     * (its step() is called from nowhere else while running). */
+    void *out_lock;                 /* pthread_mutex_t* on Linux (heap) */
+    volatile int fd;                /* shared device fd, < 0 = detached */
+    volatile unsigned gen;          /* bumped on every (re)attach */
+    volatile int ep_out, out_maxpkt;/* OUT endpoint of the claimed interface */
+    void *out_thread;               /* pthread_t on Linux */
+    UsbMidiOut out;                 /* emitter state (P1) */
 } UsbMidi;
 
 /* Start the reader thread. `now` is the engine's sample position, used to
@@ -137,24 +147,29 @@ int usbmidi_attached(const UsbMidi *u);
 
 /* ---- master-mode write path (P2, USB-MIDI OUT spec v1.2) ----
  *
- * Design decision, made in P0 so P2 implements a settled scheme:
- *
  * One device fd is shared by two threads - the reader (blocking bulk IN
  * reads) and the master emitter (bulk OUT writes).  usbfs allows concurrent
  * transfers on different endpoints of one claimed interface, but the reader
  * closes the fd the moment a read says the device is gone, and a close while
- * the emitter sits inside USBDEVFS_BULK is undefined.  Coordination:
+ * the emitter sits inside USBDEVFS_BULK is undefined.  Coordination, as
+ * designed in P0 and implemented here:
  *
- * - `UsbMidi` gains a mutex-protected fd slot + a generation counter.
+ * - `out_lock` guards fd / gen / ep_out / out_maxpkt.
  * - The reader stores the fd and bumps the generation when it (re)attaches;
  *   on device-gone it clears the slot under the mutex BEFORE close(), so a
  *   write in flight finishes on the still-open fd and the next write sees
  *   fd < 0 and skips.
- * - The emitter re-reads (fd, generation) under the mutex before each write;
- *   a generation change or fd < 0 means detached: idle (no clocks) until the
+ * - The emitter re-reads (fd, ep) under the mutex before each write; a
+ *   generation change or fd < 0 means detached: idle (no clocks) until the
  *   reader attaches again, which also covers replug resume.
  * - usbmidi_stop() sets `stop`, then joins the emitter BEFORE the reader, so
  *   no thread touches the fd after close.
+ *
+ * Failure handling (FR3): a hard write error (ENODEV/EPIPE/...) is not
+ * handled by the emitter at all - the emitter just skips the packet, and the
+ * reader's own next read (<= 200 ms) hits the same dead device and rescans.
+ * A transient write failure retries once for FA/FC; clocks are skipped (the
+ * slave's smoothing tolerates a missing clock).
  */
 
 #endif
