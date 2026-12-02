@@ -568,6 +568,15 @@ int usbmidi_start(UsbMidi *u, MidiClock *midi, const unsigned long long *now)
 void usbmidi_stop(UsbMidi *u)
 {
     if (!u->started) return;
+    /* quit with the transport still playing: say STOP so the slave does not
+     * hang waiting for clocks that will never come */
+    if (u->out.armed) {
+        unsigned char pkt[4];
+        if (usbmidi_build_event(0xFC, 0, 0, pkt) == 0)
+            usbmidi_out_write(u, pkt);
+        u->out.stat_stop++;
+        u->out.armed = 0;
+    }
     u->stop = 1;
     /* emitter first: it may be inside a write on the fd the reader closes */
     if (u->out_thread) {

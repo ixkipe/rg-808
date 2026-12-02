@@ -5347,6 +5347,9 @@ int main(int argc, char **argv)
     if (a.dirty) save_current(&a);
     if (a.song_dirty) song_save(&a.song, a.song_path);
     usbmidi_stop(&a.usb);
+    if (a.usb.out.stat_start || a.usb.out.stat_clock)
+        printf("rg808: usb-midi out: start=%llu stop=%llu clock=%llu\n",
+               a.usb.out.stat_start, a.usb.out.stat_stop, a.usb.out.stat_clock);
     if (a.dev) SDL_CloseAudioDevice(a.dev);
     free(a.song_sets[0]);
     free(a.song_sets[1]);
