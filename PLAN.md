@@ -5,10 +5,11 @@
 > described in `SAMPLER.md`. `CORE_PLAN.md` and
 > `CLONES_PLAN.md` are not part of RG-SMP's current scope.
 
-**Current version: 1.1** (2026-11-27). M1–M11 are implemented (including the
-M12 shared-core split) plus the v1.1 phases P0–P6; both ARM cross-builds pass
-the automated suites, and RG-SMP/RG-808 1.1 were validated on a physical
-RG35XX SP.
+**Current version: 1.2** (2026-12-02). M1–M11 are implemented (including the
+M12 shared-core split) plus the v1.1 phases P0–P6 and the v1.2 USB-MIDI OUT
+phases P0–P6; both ARM cross-builds pass
+the automated suites, and RG-SMP/RG-808 1.2 were validated on a physical
+RG35XX SP with Roland T-8 slaves and a CardSynth gadget.
 
 Roland TR-808 clone for the Anbernic RG35XX SP (muOS / PortMaster).
 1–16-step sequencer, single pattern, 11 classic voices, per-step accents.
@@ -25,7 +26,7 @@ acceleration on held directions, and the packaging/docs refresh (P6). Both
 machine packages ship the new binaries and screenshots; all shared changes
 live in `src/core/` on the single branch.
 
-## Release 1.2 (in development) — USB-MIDI OUT (master mode)
+## Release 1.2 (2026-12-02) — USB-MIDI OUT (master mode)
 
 Per `usb-midi-out-spec.md`. The machines stay the USB host and drive a
 connected USB-MIDI device (Roland T-8/S-1 early target, CardSynth gadget as
@@ -47,10 +48,12 @@ the acceptance slave) with timing clock and transport. Phases:
 - [x] **P4 — UI + docs:** red `MST` chip next to the tempo while emitting,
   `--mode mst` screenshot, README/808.md/SAMPLER.md/CORE.md sections.
   SPP + CONTINUE on resume is a deferred stretch.
-- [ ] **P5 — Device validation:** Roland T-8/S-1 early test (tempo lock,
+- [x] **P5 — Device validation:** Roland T-8/S-1 early test (tempo lock,
   transport follow, MASTER+Roland idempotence), then the CardSynth
-  acceptance loop (spec 5).
-- [ ] **P6 — Release packaging:** version bump + changelog, port.json /
+  acceptance loop (spec 5). Both passed on 2026-12-01/02; the wire
+  counters (`start`/`stop`/`clock` in `log.txt`) matched the press
+  counts and the 24-clocks-per-quarter rate.
+- [x] **P6 — Release packaging:** version bump + changelog, port.json /
   gameinfo descriptions, refreshed screenshots, both Docker zips, tag.
 
 ## Release 1.0 (2026-11-15)

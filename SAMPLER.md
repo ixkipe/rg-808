@@ -1,8 +1,9 @@
 # RG-SMP
 
-**Version 1.1** (2026-11-27). 1.0 was the first stable release (2026-11-15);
-RG-808 and RG-SMP both ship as 1.1. Building and installing are documented in
-the top-level `README.md`; the sequencer core is described in `CORE.md`.
+**Version 1.2** (2026-12-02). 1.1 added USB-MIDI input, per-track pitch and
+pattern-wide slice cuts (1.0 was the first stable release, 2026-11-15);
+RG-808 and RG-SMP both ship as 1.2. Building and installing are documented
+in the top-level `README.md`; the sequencer core is described in `CORE.md`.
 
 **USB-MIDI sync**: 1.1 slaves to a plugged-in USB-MIDI master (clock,
 transport and SPP; the tempo is borrowed while synced and restored on

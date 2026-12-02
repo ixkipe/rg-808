@@ -7,10 +7,14 @@ WAV export, a per-pattern master effects chain (selectable drive and
 modulation, tempo-synced delay, reverb), per-track mute and held R1 punch-in
 FX, written in C with SDL2. Runs natively at 640x480.
 
-**RG-808 1.1** (2026-11-27). New in 1.1: USB-MIDI input (clock and transport
-sync, song mode follows the master), per-track pitch with time stretch and
-pattern-wide sample start/end cuts. **RG-808 1.0** was the first stable release
-(2026-11-15); RG-SMP ships as 1.1 from the same tree.
+**RG-808 1.2** (2026-12-02). New in 1.2: USB-MIDI out - menu -> MIDI OUT:
+MASTER makes the machine the clock source for another USB-MIDI device
+(START/STOP plus a 24-clocks-per-quarter clock; the Anbernic powers the
+slave over the same cable; a red MST chip shows while emitting). **1.1**
+(2026-11-27) added USB-MIDI input (clock and transport sync), per-track
+pitch with time stretch and pattern-wide sample start/end cuts. **RG-808
+1.0** was the first stable release
+(2026-11-15); RG-SMP ships as 1.2 from the same tree.
 
 > **Disclaimer: this project was made with AI.** All of the source code, build
 > and packaging tooling, documentation and planning in this repository were

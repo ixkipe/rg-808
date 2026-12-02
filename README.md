@@ -4,10 +4,12 @@
 
 ![RG-SMP sequencer](screenshots/smp/sequencer.png)
 
-**Version 1.1** (2026-11-27). New in 1.1: USB-MIDI input (clock and transport
-sync, song mode follows the master), per-track pitch with time stretch, and
-pattern-wide sample start/end cuts. RG-808 and RG-SMP both ship as 1.1,
-validated on a physical RG35XX SP.
+**Version 1.2** (2026-12-02). New in 1.2: USB-MIDI OUT — menu → `MIDI OUT:
+MASTER` makes the machine the clock source for a connected USB-MIDI device.
+1.1 added USB-MIDI input (clock and transport sync, song mode follows the
+master), per-track pitch with time stretch, and pattern-wide sample
+start/end cuts. RG-808 and RG-SMP both ship as 1.2, validated on a physical
+RG35XX SP with Roland T-8 slaves and a CardSynth gadget.
 
 Two sibling drum machines written in C with SDL2 on top of one shared core,
 each packaged as a PortMaster "ready-to-run" port. Both share a 1–16-step,

@@ -5,6 +5,8 @@ every machine definition, app shell, assets and port packaging. Machines are
 selected at build/configure time (`RG_MACHINE` / Docker `MACHINE`), not by
 checkout.
 
+**Release 1.2 (2026-12-02):** adds the USB-MIDI OUT master path (emitter,
+usbfs write, OFF/MASTER mode) on top of the 1.1 core.
 **Release 1.1 (2026-11-27):** this shared core backs RG-SMP 1.1 and RG-808 1.1
 (the 1.0 release from 2026-11-15 remains tagged). The 1.1 core adds the MIDI
 engine and USB-MIDI input, per-track pitch and pattern-wide slice cuts.
