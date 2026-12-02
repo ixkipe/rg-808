@@ -37,7 +37,7 @@
 #define PAT_LIST_Y 92
 #define PAT_LIST_W 592
 #define PAT_ACT_N  6
-#define MENU_N     11
+#define MENU_N     12
 
 /* song page geometry */
 #define SONG_ROWS   12
@@ -102,6 +102,8 @@ typedef struct {
     int export_return_mode;           /* mode restored after export/cancel */
     char fx_path[1200];
     int fx_sel;                       /* FX page cursor */
+    int midiout;                      /* MIDI OUT: 0 = OFF, 1 = MASTER */
+    char midiout_path[1200];
     int export_progress;              /* 0..1000 */
     int export_include_muted;         /* export muted tracks too (Y on the confirm page) */
     char export_display[64];
@@ -127,6 +129,7 @@ static ViewCtx view_ctx(App *a);
 static void stop_playback(App *a);
 static void handle_key(App *a, SDL_Keycode k);
 static void handle_key_up(App *a, SDL_Keycode k);
+static void load_midiout(App *a);
 
 static const char *DEMO[N_TRACKS] = {
     /*bd*/ "2000200020002000",
@@ -269,6 +272,9 @@ static void resolve_conf(App *a, const char *base)
 
     snprintf(a->song_path, sizeof a->song_path, "%s/song.txt", a->lib.conf_dir);
     snprintf(a->fx_path, sizeof a->fx_path, "%s/fx.txt", a->lib.conf_dir);
+    snprintf(a->midiout_path, sizeof a->midiout_path,
+             "%s/midiout.txt", a->lib.conf_dir);
+    load_midiout(a);
 }
 
 static int load_fx_settings(App *a)
@@ -278,6 +284,52 @@ static int load_fx_settings(App *a)
     fx_set_fallback(&f);
     fx_apply(&a->eng, &f);
     return rc;
+}
+
+/* ---- MIDI OUT mode (USB-MIDI OUT spec v1.2 FR4) ----
+ * 0 = OFF: v1.1 behavior, the engine slaves to an attached master.
+ * 1 = MASTER: the engine stays on the internal clock and the emitter drives
+ * the wire; incoming MIDI is still parsed (diagnostics) but never followed.
+ * Persisted in conf/midiout.txt; attach/detach never changes the mode. */
+
+static void load_midiout(App *a)
+{
+    a->midiout = 0;
+    FILE *f = fopen(a->midiout_path, "r");
+    if (f) {
+        char line[16] = "";
+        if (fgets(line, sizeof line, f) && !strncmp(line, "MASTER", 6))
+            a->midiout = 1;
+        fclose(f);
+    }
+}
+
+static void save_midiout(App *a)
+{
+    char buf[8];
+    int n = snprintf(buf, sizeof buf, "%s\n", a->midiout ? "MASTER" : "OFF");
+    pattern_write_atomic(a->midiout_path, buf, (size_t)n);
+}
+
+/* Point the P1/P2 emitter at this machine's transport and apply the mode.
+ * Idempotent: called after usbmidi_start, after a mode toggle, and once per
+ * main-loop frame. */
+static void midiout_apply(App *a)
+{
+    a->usb.out.playing = &a->eng.playing;
+    a->usb.out.bpm_x100 = &a->eng.bpm_x100;
+    a->usb.out.now = &a->eng.total_pos;
+    a->usb.out.rate = 44100;
+    a->usb.out.enabled = a->midiout;
+}
+
+/* Whether the engine should follow the external clock: only in OFF mode with
+ * a device attached. In MASTER mode our emitter is the transport authority.
+ * `attached` comes from usbmidi_attached() at the call site, so the gate is
+ * testable headless (the Windows stub always reports detached). */
+static int midi_ext_clock(App *a, int attached)
+{
+    return attached && !a->midiout;
 }
 
 static int save_current(App *a)
@@ -1184,11 +1236,15 @@ static void draw_ui(App *a)
         cv_text(c, 10, SCR_H - 14, "A:STEP  B:CLEAR  X:HEAR  Y:MUTE  START:PLAY  SELECT:MENU  HOLD A SHOULDER", 1, C_TEXT_DIM);
 
     if (a->mode == MODE_MENU) {
-        static const char *items[MENU_N] = {
+        const char *items[MENU_N] = {
             "EDIT TEMPO", "EDIT SWING", "PATTERN LENGTH", "RATCHET NOTES",
             "SELECT KITS", "SAVE PATTERN", "PATTERN LIBRARY", "SONG MODE",
-            "EFFECTS", "CLEAR ALL", "QUIT"
+            "EFFECTS", "CLEAR ALL", "MIDI OUT: OFF", "QUIT"
         };
+        char miout[24];
+        snprintf(miout, sizeof miout, "MIDI OUT: %s",
+                 a->midiout ? "MASTER" : "OFF");
+        items[MENU_N - 2] = miout;
         int n = MENU_N;
         int mw = 240, mh = 16 * n + 34;
         int mx = (SCR_W - mw) / 2, my = (SCR_H - mh) / 2;
@@ -1868,7 +1924,13 @@ static void do_menu(App *a, int item)
         set_msg(a, "PATTERN CLEARED");
         a->mode = MODE_EDIT;
         break;
-    case 10: a->quit = 1; break;
+    case 10:
+        a->midiout = !a->midiout;
+        midiout_apply(a);
+        save_midiout(a);
+        set_msg(a, a->midiout ? "MIDI OUT: MASTER" : "MIDI OUT: OFF");
+        break;
+    case 11: a->quit = 1; break;
     }
 }
 
@@ -2909,6 +2971,43 @@ static int test_shortcuts_run(App *a)
     act(a, ACT_MUTE);
     CHECK(a->eng.bpm_x100 == 400, "Y clamps at the tempo floor");
     a->mode = MODE_EDIT;
+
+    /* MIDI OUT mode (FR4): toggle, emitter wiring, ext-clock gate, persist */
+    {
+        snprintf(a->midiout_path, sizeof a->midiout_path,
+                 "%s/test-midiout.txt", a->lib.conf_dir);
+        a->mode = MODE_MENU;
+        a->menu_sel = MENU_N - 2;
+        int before = a->midiout;
+        act(a, ACT_CONFIRM);
+        CHECK(a->midiout == !before && a->usb.out.enabled == a->midiout,
+              "the menu toggles MIDI OUT and applies it to the emitter");
+        CHECK(a->usb.out.playing == &a->eng.playing &&
+              a->usb.out.bpm_x100 == &a->eng.bpm_x100 &&
+              a->usb.out.enabled == 1,
+              "the emitter follows this machine's transport in MASTER");
+        a->usb.attached = 1;                /* pretend a device showed up */
+        CHECK(midi_ext_clock(a, a->usb.attached) == 0,
+              "MASTER keeps the engine internal even with a device attached");
+        a->midiout = 0;
+        CHECK(midi_ext_clock(a, a->usb.attached) == 1,
+              "OFF mode slaves to an attached master");
+        CHECK(midi_ext_clock(a, 0) == 0, "no clock without a device");
+
+        /* persistence round-trip through the test file */
+        a->midiout = 1;
+        save_midiout(a);                    /* writes MASTER */
+        a->midiout = 0;
+        load_midiout(a);
+        CHECK(a->midiout == 1, "MASTER survives save/load");
+        a->midiout = 0;
+        save_midiout(a);                    /* writes OFF */
+        a->midiout = 1;
+        load_midiout(a);
+        CHECK(a->midiout == 0, "OFF survives save/load");
+        remove(a->midiout_path);
+        a->mode = MODE_EDIT;
+    }
 
     a->mode = MODE_EDIT;
     handle_shoulder(a, SH_L1, 1);
@@ -5117,18 +5216,22 @@ int main(int argc, char **argv)
     /* USB-MIDI input (v1.1 P5): the reader thread claims the device within a
      * fraction of a second of enumeration and feeds the P4 clock; the engine
      * follows the master's tempo and transport while a device is attached
-     * and falls back to the internal clock otherwise. */
+     * and falls back to the internal clock otherwise.  MASTER mode (FR4)
+     * flips the roles: our emitter drives the wire and incoming MIDI is
+     * parsed but ignored. */
     midi_init(&a.midi, 44100);
     engine_midi_attach(&a.eng, &a.midi);
     a.eng.ext_clock = 0;
     usbmidi_start(&a.usb, &a.midi, &a.eng.total_pos);
+    midiout_apply(&a);
 
     /* main loop */
     while (!a.quit) {
-        /* the external clock follows the device: no reader, internal clock.
-         * The user's own tempo is kept across a sync and restored on detach,
-         * since the engine carries the master's measured tempo while synced. */
-        int midi_on = usbmidi_attached(&a.usb);
+        /* the external clock follows the device in OFF mode; in MASTER mode
+         * the engine stays internal no matter what is plugged in. The user's
+         * own tempo is kept across a sync and restored on detach, since the
+         * engine carries the master's measured tempo while synced. */
+        int midi_on = midi_ext_clock(&a, usbmidi_attached(&a.usb));
         if (midi_on != a.eng.ext_clock) {
             if (midi_on) a.midi_saved_bpm = a.eng.bpm_x100;
             else if (a.midi_saved_bpm) a.eng.bpm_x100 = a.midi_saved_bpm;
