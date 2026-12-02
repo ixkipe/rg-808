@@ -1182,6 +1182,8 @@ static void draw_ui(App *a)
         cv_text(c, SCR_W - 230, 10, "TEMPO", 1, C_TEXT_DIM);
         snprintf(tbuf, sizeof tbuf, "%6.2f", header_bpm / 100.0);
         cv_text(c, SCR_W - 170, 10, tbuf, 1, C_TEXT);
+        if (a->midiout && a->usb.out.armed)
+            cv_text(c, SCR_W - 112, 10, "MST", 1, C_LED);
     }
     if (header_swing > 0)
         snprintf(tbuf, sizeof tbuf, "LEN %02d  SW %d%%", header_len, header_swing);
@@ -5372,7 +5374,7 @@ int main(int argc, char **argv)
             printf("usage: rg808 [--assets DIR] [--pattern N] [--save-slot N]"
                    " [--song [--bounce out.wav]] [--bounce out.wav --loops N]"
                    " [--test-shortcuts] [--test-song] [--test-length] [--test-fx] [--test-mute] [--test-punch] [--test-sampler] [--test-pattern] [--test-swing] [--test-levels] [--test-pitch] [--test-trim] [--test-midi] [--test-usbmidi]"
-                   " [--screenshot out.bmp [--mode edit|mute|punch|sampler|rch|swing|length|fx|menu|tempo|pattern|song|songact|export|exportconfirm|pitch|slice|vol|l1|l2|r1|r2]]\n");
+                   " [--screenshot out.bmp [--mode edit|mute|punch|sampler|rch|swing|length|fx|menu|tempo|mst|pattern|song|songact|export|exportconfirm|pitch|slice|vol|l1|l2|r1|r2]]\n");
             return 0;
         }
     }
@@ -5603,6 +5605,14 @@ int main(int argc, char **argv)
             else if (!strcmp(mode_arg, "fx"))    a.mode = MODE_FX;
             else if (!strcmp(mode_arg, "menu"))  a.mode = MODE_MENU;
             else if (!strcmp(mode_arg, "tempo")) a.mode = MODE_TEMPO;
+            else if (!strcmp(mode_arg, "mst")) {
+                a.mode = MODE_EDIT;
+                a.midiout = 1;              /* emitter on: show the MST chip */
+                midiout_apply(&a);
+                a.eng.playing = 1;
+                a.usb.out.armed = 1;        /* the emitter thread does this
+                                               on Linux; Windows has no thread */
+            }
             else if (!strcmp(mode_arg, "pattern")) {
                 a.mode = MODE_PATTERN;
                 a.pat_sel = a.lib.active_slot;

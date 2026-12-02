@@ -4,6 +4,13 @@
 RG-808 and RG-SMP both ship as 1.1. Building and installing are documented in
 the top-level `README.md`; the sequencer core is described in `CORE.md`.
 
+**USB-MIDI sync**: 1.1 slaves to a plugged-in USB-MIDI master (clock,
+transport and SPP; the tempo is borrowed while synced and restored on
+detach). 1.2 adds master mode: menu → `MIDI OUT: MASTER` makes the RG-SMP
+the clock source for a connected USB-MIDI device over the same USB-C cable
+(START/STOP plus a 24-clocks-per-quarter clock; a red `MST` chip shows while
+emitting). Details in `CORE.md` and the top-level `README.md`.
+
 ![Sequencer](screenshots/smp/sequencer.png)
 
 ![Sample Kit](screenshots/smp/sample_select.png)
@@ -11,8 +18,7 @@ the top-level `README.md`; the sequencer core is described in `CORE.md`.
 ![FX](screenshots/smp/fx.png)
 
 - 11 tracks
-- sample browser (instead of RG-808's kit mode)
-  - show .wav files in assets/wav folder, can select for a particular track
+- sample browser (instead of RG-808's kit mode)  - show .wav files in assets/wav folder, can select for a particular track
   - can also have subdirectories, so make recursive traversal possible (if in a subdirectory, display the ".." option (go to parent directory) as the first option)
   - error handling: if a sample was used in a pattern but is now deleted - simply do not play it, maybe show yellow exclamation mark in the track's header
 - color palette must resemble that of KORG volca sample 2 (white/black/grey/red)

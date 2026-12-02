@@ -124,6 +124,23 @@ Before the first build, please run the device probe so we can pin the facts
 tools\device\probe.sh > probe.txt 2>&1     # in Mustard Terminal
 ```
 
+## USB-MIDI sync (both machines)
+**MIDI in (since 1.1):** plug a USB-MIDI master into the Type-C port and the
+machine slaves to it - MIDI clock drives the tempo, START/STOP/CONTINUE
+drive the transport, and SPP positions the song. The user's own tempo is
+kept across a sync and restored on detach; the header shows a red `MIDI`
+chip while synced. Details per machine in `808.md` / `SAMPLER.md`.
+
+**MIDI out (new in 1.2, master mode):** menu → `MIDI OUT: MASTER` flips the
+roles - the machine becomes the clock source for a connected USB-MIDI
+device (Roland T-8/S-1 with sync enabled, or a USB-MIDI gadget such as
+CardSynth). The Anbernic stays the USB host and powers the slave over the
+same USB-C cable (plan for extra battery drain; use the charger for long
+sessions). START/STOP and the 24-clocks-per-quarter timing clock go out at
+the live tempo; incoming MIDI is parsed for diagnostics but never followed.
+A red `MST` chip next to the tempo shows the clock is on the wire. OFF
+(default) is the v1.1 slave behavior.
+
 ## Controls (shared)
 | Button | Action |
 |--|--|

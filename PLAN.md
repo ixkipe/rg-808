@@ -25,6 +25,34 @@ acceleration on held directions, and the packaging/docs refresh (P6). Both
 machine packages ship the new binaries and screenshots; all shared changes
 live in `src/core/` on the single branch.
 
+## Release 1.2 (in development) — USB-MIDI OUT (master mode)
+
+Per `usb-midi-out-spec.md`. The machines stay the USB host and drive a
+connected USB-MIDI device (Roland T-8/S-1 early target, CardSynth gadget as
+the acceptance slave) with timing clock and transport. Phases:
+
+- [x] **P0 — Pure groundwork:** `usbmidi_pick_out()` (bulk OUT endpoint of
+  the picked interface), `usbmidi_build_event()` packet encodings, the
+  shared-fd coordination design documented in `usbmidi.h`.
+- [x] **P1 — Clock emitter:** 24 clocks/quarter on a wall schedule in
+  engine-frame units, per-clock tempo pickup, START/STOP on transport
+  edges, stall re-anchor; fully headless against a recorded sink.
+- [x] **P2 — Wire:** emitter thread + `USBDEVFS_BULK` writes on the shared
+  fd (mutex + generation, reader detaches the emitter before close),
+  FA/FC retry once, replug resume, jitter budget via
+  `clock_nanosleep` + fine polling.
+- [x] **P3 — Mode gating (FR4):** `MIDI OUT: OFF/MASTER` menu item in both
+  machines, persisted in `conf/midiout.txt`; MASTER keeps the engine
+  internal and never follows incoming MIDI; OFF is byte-identical v1.1.
+- [x] **P4 — UI + docs:** red `MST` chip next to the tempo while emitting,
+  `--mode mst` screenshot, README/808.md/SAMPLER.md/CORE.md sections.
+  SPP + CONTINUE on resume is a deferred stretch.
+- [ ] **P5 — Device validation:** Roland T-8/S-1 early test (tempo lock,
+  transport follow, MASTER+Roland idempotence), then the CardSynth
+  acceptance loop (spec 5).
+- [ ] **P6 — Release packaging:** version bump + changelog, port.json /
+  gameinfo descriptions, refreshed screenshots, both Docker zips, tag.
+
 ## Release 1.0 (2026-11-15)
 
 RG-SMP and RG-808 ship together as version 1.0. Both use the same shared core

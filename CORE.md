@@ -113,9 +113,7 @@ and the transport. The device input (usbfs reader) lands with P5 and feeds
 ## USB-MIDI device input (v1.1 P5)
 
 `src/core/usbmidi.c` is the app-side half: a Linux usbfs reader that owns the
-device side of what `tools/device/usbmidi_probe.py` proved on the T-8.
-
-- **Reader thread** (pthread, guarded to Linux; other builds are a clean
+device side of what `tools/device/usbmidi_probe.py` proved on the T-8.- **Reader thread** (pthread, guarded to Linux; other builds are a clean
   no-op and the app stays on the internal clock): scans
   `/sys/bus/usb/devices` for any interface with subclass 0x03 (generic class
   01 and Roland vendor class ff both count), claims it with
@@ -154,6 +152,51 @@ device side of what `tools/device/usbmidi_probe.py` proved on the T-8.
   parsing, endpoint selection in both T-8 personalities, packet expansion and
   the feed-through into the P4 clock; the usbfs reader itself was validated
   on the device with the probe (`logs/usbmidi_probe_5.txt`).
+
+## USB-MIDI out - master mode (v1.2)
+
+The mirror image of the IN path, same module (`src/core/usbmidi.c`), per the
+feature spec (usb-midi-out-spec.md v1.2). The RG-808/RG-SMP stays the USB
+host and drives a connected USB-MIDI device (Roland T-8/S-1 with sync
+enabled, or a USB-MIDI gadget such as CardSynth) with timing clock and
+transport; the Anbernic supplies VBUS to the slave over the same USB-C
+cable.
+
+- **Cadence (P1):** the emitter schedules 24 clocks per quarter on the wall
+  clock in engine-frame units, anchored at the frame playback started. The
+  interval for each clock comes from the tempo at that clock (a mid-play
+  tempo change applies from the next clock - no catch-up burst), a Bresenham
+  residue keeps fractional intervals exact (918.75 frames at 120 BPM), and
+  each wall deadline derives from the absolute frame delta so rounding never
+  accumulates. Tempo is clamped to the slave's 20-400 BPM window.
+- **Transport (P1):** the play edge emits START then clock 0 (the slave
+  fires its first step on the first clock after START); the stop edge - user
+  stop or a non-looping song running out, both drop `eng.playing` - emits
+  STOP once, then silence. Pattern changes, punch-ins and mutes cannot
+  disturb the clock. SPP + CONTINUE on resume is a planned stretch, not yet
+  implemented.
+- **Wire (P2):** one emitter thread sleeps to the next deadline with
+  `clock_nanosleep` and fine-polls the last ~1 ms (jitter budget), writing
+  4-byte USB-MIDI event packets (`0x0F F8/FA/FB/FC 00 00`, SPP as
+  `0x03 F2 lo hi`) over `USBDEVFS_BULK` on the OUT endpoint of the claimed
+  interface. The fd is shared with the reader under a mutex with a
+  generation counter: the reader detaches the emitter before close, a write
+  in flight finishes, the next write sees detached and idles until
+  (re)attach. Hard write errors are left to the reader's own read, which
+  rescans; FA/FC retry once on transient errors, skipped clocks are
+  tolerated by the slave's smoothing.
+- **Mode gating (P3, FR4):** menu item `MIDI OUT: OFF/MASTER`, persisted in
+  `conf/midiout.txt` (atomic write). MASTER keeps the engine on the internal
+  clock regardless of what is attached - `midi_ext_clock()` gates the v1.1
+  ext_clock block - while incoming MIDI is still parsed for diagnostics. OFF
+  is byte-identical to v1.1. Attach/detach never toggles the mode.
+- **UI (P4):** a red `MST` chip next to the tempo while the clock is on the
+  wire (`usb.out.armed`); the `--mode mst` screenshot mode renders it.
+- **Checks:** the P1 emitter is fully headless (`--test-usbmidi`): transport
+  edges, exact cadence, tempo-change behavior, stall recovery,
+  disable-mid-play, plus the packet builder and OUT-endpoint selection from
+  P0. Device validation (Roland early test, then CardSynth acceptance per
+  spec 5) is the P5 gate before a release.
 
 ## Step levels
 
